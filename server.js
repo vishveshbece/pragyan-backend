@@ -1,8 +1,10 @@
 const express = require('express');
+const cors = require('cors');
 const { initializeApp } = require("firebase/app");
 const { getDatabase, ref, set } = require("firebase/database");
 
 const app = express();
+app.use(cors());
 app.use(express.json()); // Middleware to parse JSON data sent to the endpoint
 
 // --- Firebase Configuration ---
@@ -21,24 +23,65 @@ const firebaseApp = initializeApp(firebaseConfig);
 const db = getDatabase(firebaseApp);
 
 // --- The Endpoint ---
-// This endpoint listens for POST requests at http://localhost:3000/save-data
+// This endpoint listens for POST requests at http://localhost:5000/save-data
 app.post('/save-data', async (req, res) => {
-  const myDataArray = req.body.data; // We expect { "data": ["item1", "item2"] }
 
-  if (!Array.isArray(myDataArray)) {
-    return res.status(400).json({ error: "Please provide an array under the 'data' key." });
+  const raw = req.body.route;
+
+  if (!Array.isArray(raw)) {
+    return res.status(400).json({ error: "Send array in 'route'" });
+  }
+
+  // Direction mapping
+  const map = {
+    f: 0,
+    b: 1,
+    r: 3,
+    l: 2
+  };
+
+  const converted = [];
+
+  for (let i = 0; i < raw.length; i += 2) {
+
+    const dir = raw[i];
+    const dist = Number(raw[i+1]);
+
+    if (!(dir in map) || isNaN(dist)) {
+      return res.status(400).json({ error: "Invalid route format" });
+    }
+
+    const dirCode = map[dir];
+
+    // convert cm → ms (100cm = 5000ms → multiply by 50)
+    const timeMs = dist * 50;
+
+    converted.push(dirCode);
+    converted.push(timeMs);
   }
 
   try {
-    await set(ref(db, 'test_path'), myDataArray);
-    res.status(200).json({ message: "✅ Data successfully saved to Firebase!" });
+
+    await set(ref(db, 'test_path'), converted);
+
+    res.status(200).json({
+      message: "✅ Saved converted route",
+      original: raw,
+      stored: converted
+    });
+
   } catch (error) {
-    console.error("❌ Error:", error);
-    res.status(500).json({ error: "Failed to save data to Firebase." });
+
+    console.error(error);
+
+    res.status(500).json({ error: "Firebase save failed" });
+
   }
+
 });
 
-const PORT = 3000;
+
+const PORT = 5000;
 app.listen(PORT, () => {
   console.log(`🚀 Server running on http://localhost:${PORT}`);
 });
